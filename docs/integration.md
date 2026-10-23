@@ -7,7 +7,7 @@ Typical hook:
 
 ```erlang
 #{
-    <<"device">> => <<"lapee-bundler-gc@1.0">>,
+    <<"device">> => <<"lapee-bundler-gc@1.11">>,
     <<"hook">> => #{<<"result">> => <<"ignore">>}
 }
 ```

@@ -10,8 +10,8 @@
 %%% under `data/<hashpath>'; deleting derived message/cache leaves here can
 %%% corrupt unrelated cached objects that happen to share the same store.
 -module(dev_lapee_bundler_gc).
--implements(<<"lapee-bundler-gc@1.0">>).
--export([info/1, bundled_message_complete/3, status/3]).
+-implements(<<"lapee-bundler-gc@1.11">>).
+-export([device_info/0, info/1, bundled_message_complete/3, status/3]).
 
 -include_lib("hb/include/hb.hrl").
 -ifdef(TEST).
@@ -21,8 +21,12 @@
 -define(DEFAULT_RETENTION_MS, 15 * 60 * 1000).
 -define(BUNDLER_PREFIX, <<"~bundler@1.0">>).
 
-info(_) ->
+%% @doc Export the completion hook and status through the RC4 device interface.
+device_info() ->
     #{exports => [<<"bundled-message-complete">>, <<"status">>]}.
+
+%% @doc Legacy metadata entry point for existing Erlang callers.
+info(_) -> device_info().
 
 bundled_message_complete(_Base, Req, Opts) ->
     case {retention_ms(Opts), item_purge_targets(Req, Opts)} of
@@ -213,15 +217,26 @@ purge_delete_stores([Store | Rest], Paths) ->
 purge_fs_targets(Store, Paths) ->
     lists:foreach(
         fun(Path) ->
-            FullPath = fs_add_prefix(Store, Path),
-            case filelib:is_dir(FullPath) of
-                true -> _ = file:del_dir_r(FullPath);
-                false -> _ = file:delete(FullPath)
-            end
+            lists:foreach(
+                fun(FullPath) ->
+                    case filelib:is_dir(FullPath) of
+                        true -> _ = file:del_dir_r(FullPath);
+                        false -> _ = file:delete(FullPath)
+                    end
+                end,
+                fs_target_paths(Store, Path)
+            )
         end,
         Paths
     ),
     {ok, length(Paths)}.
+
+%% @doc Return both physical layouts for an owned logical bundler index key.
+fs_target_paths(Store, Path) ->
+    lists:usort([
+        fs_add_prefix(Store, hb_escape:encode(Path)),
+        fs_add_prefix(Store, Path)
+    ]).
 
 fs_add_prefix(#{<<"name">> := Prefix}, Path) ->
     Joined = hb_path:to_binary([Prefix, Path]),
@@ -331,5 +346,49 @@ purge_item_preserves_shared_data_paths_test() ->
     after
         _ = file:del_dir_r(StoreDir)
     end.
+
+
+%% @doc The actual completion hook prunes both layouts and keeps shared data.
+completion_hook_prunes_current_and_legacy_indexes_test() ->
+    Store = hb_test_utils:test_store(hb_store_fs, <<"gc-layouts">>),
+    Opts = #{
+        <<"store">> => [Store],
+        <<"priv-store">> => [Store],
+        <<"priv-wallet">> => ar_wallet:new(),
+        <<"cache-control">> => [<<"no-cache">>, <<"no-store">>],
+        <<"lapee-bundler-completed-item-retention-ms">> => 25
+    },
+    Item = hb_message:commit(#{<<"body">> => <<"synthetic completed upload">>},
+        Opts, <<"ans104@1.0">>),
+    ID = hb_message:id(Item, signed, Opts),
+    Logical = hb_path:to_binary([<<"~bundler@1.0">>, <<"item">>, ID, <<"bundle">>]),
+    Shared = <<"data/shared-AO-object">>,
+    ok = hb_store:write(Store, #{Logical => <<"encoded">>, Shared => <<"keep">>}, Opts),
+    Prefix = maps:get(<<"name">>, Store),
+    Current = filename:join(Prefix, hb_escape:encode(Logical)),
+    Legacy = filename:join(Prefix, Logical),
+    try
+        ?assert(filelib:is_file(Current)),
+        ok = filelib:ensure_dir(Legacy),
+        ok = file:write_file(Legacy, <<"legacy">>),
+        GC = #{<<"device">> => <<"lapee-bundler-gc@1.11">>},
+        {ok, _} = hb_ao:resolve(GC,
+            #{<<"path">> => <<"bundled-message-complete">>, <<"body">> => Item}, Opts),
+        wait_for_test_expiry(GC, Opts, 100),
+        ?assertNot(filelib:is_file(Current)),
+        ?assertNot(filelib:is_file(Legacy)),
+        ?assertEqual({ok, <<"keep">>}, hb_store:read(Store, Shared, Opts))
+    after file:del_dir_r(Prefix) end.
+
+wait_for_test_expiry(GC, Opts, Left) when Left > 0 ->
+    {ok, Response} = hb_ao:resolve(GC, #{<<"path">> => <<"status">>}, Opts),
+    Status = hb_maps:get(<<"body">>, Response, #{}, Opts),
+    case hb_maps:get(<<"retention-expired-items">>, Status, 0, Opts) of
+        1 ->
+            ?assertEqual(1, hb_maps:get(<<"scheduled-items">>, Status, 0, Opts)),
+            ?assertEqual(0, hb_maps:get(<<"failed-items">>, Status, 0, Opts));
+        _ -> timer:sleep(20), wait_for_test_expiry(GC, Opts, Left - 1)
+    end;
+wait_for_test_expiry(_GC, _Opts, 0) -> error(gc_worker_did_not_expire_item).
 
 -endif.

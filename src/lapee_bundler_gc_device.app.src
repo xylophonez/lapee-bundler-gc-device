@@ -1,6 +1,6 @@
 {application, lapee_bundler_gc_device, [
     {description, "Standalone HyperBEAM LapEE bundler GC device"},
-    {vsn, "0.1.0"},
+    {vsn, "1.11.0"},
     {registered, []},
     {applications, [kernel, stdlib]},
     {env, []},

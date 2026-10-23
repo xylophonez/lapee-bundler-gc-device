@@ -1,6 +1,6 @@
 # Lapee Bundler Gc Device
 
-Standalone HyperBEAM Forge package for `lapee-bundler-gc@1.0`.
+Standalone HyperBEAM Forge package for `lapee-bundler-gc@1.11`.
 
 Retention scheduler for completed HyperBEAM bundler item pointers.
 
@@ -8,8 +8,8 @@ It records completed item cache paths, waits for the configured retention period
 
 ## Compatibility
 
-- HyperBEAM pin: `4177b91993b2f590f4906bc9ca548724f8408875`
-- Device name: `lapee-bundler-gc@1.0`
+- HyperBEAM pin: `ad415bdaaf887fb76c0a8b4f54d91fab3f9fccd8`
+- Device name: `lapee-bundler-gc@1.11`
 
 ## Build
 

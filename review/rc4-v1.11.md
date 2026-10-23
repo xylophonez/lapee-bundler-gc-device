@@ -1,0 +1,13 @@
+# RC4 completed-item GC review
+
+The published GC removes the legacy raw filesystem path while RC4's filesystem store writes an escaped physical path. `lapee-bundler-gc@1.11` prunes both layouts for each existing owned bundler index target. Shared `data/` cache objects are untouched. Retention scheduling, disabling retention with zero, and the completion-hook shape retain their behavior. The device advertises `device_info/0`; `info/1` remains a compatibility entry point.
+
+Configuration cannot alter the private physical-path deletion step. The existing GC owns retention and pruning; native `bundler@1.0` supplies its existing completion event, and the filesystem store owns key encoding. No parallel worker, transport or protocol was introduced; the existing GC worker is reused. No canonical old-version alias or published implementation is rebound.
+
+Splash level: 4. Ladder rung: (b). Adherence: partial. The authorized repair adds behavior and therefore exceeds rung (b)'s exposing-data-only definition. Scope agreed by the user; independent review by the parent integration agent completed before submission, with no behavior blocker. Precedents: `src/dev_lapee_bundler_gc.erl:217` owns pruning; RC4 `src/preloaded/arweave/dev_bundler.erl:615` emits the completion event; RC4 `src/core/store/hb_store_fs.erl:176` encodes physical keys. Owners: existing GC, bundler and filesystem store; duplication: none. No kernel or canonical-preload edits. The new version is opt-in; old versions receive no unconditional or identity-rebinding change.
+
+Standalone dependency and Forge plugin are pinned to HyperBEAM-dev `ad415bdaaf887fb76c0a8b4f54d91fab3f9fccd8`, plugin subdirectory `src/forge/plugin`. Revalidate physical store layout on future pin bumps. Landing this repair upstream retires the old local escaped-path patch; replace direct physical deletion with an owned-key store delete API if that capability becomes available.
+
+Validation: standalone compile; all 3 Forge device tests. The native completion regression creates a signed synthetic item, writes a current index through the actual filesystem store, adds its legacy layout and a shared object, invokes the real hook through `hb_ao:resolve`, waits for the actual GC worker to expire it, and verifies both indexes are removed while shared data remains. Production packaging, verification and a fresh signed preload/cold-load test repeat those observations with test functions absent.
+
+Only disposable local signing keys and synthetic requests were used. No production cache or funded transaction was touched, and no package publication occurred. Public specification searches found no `lapee-bundler-gc@1.11` collision. Ratings remain splash 4 / rung (b) / partial at submission.
